@@ -1,0 +1,101 @@
+# Breast Cancer RNA-seq Analysis and Differential Gene Expression
+
+1. Introduction
+
+Breast cancer is a disease in which abnormal cells grow in breast tissue. Gene expression analysis helps identify genes that show differences between normal and tumor tissues. RNA sequencing (RNA-seq) is a technique used to study gene expression across thousands of genes.
+In this project, a publicly available breast cancer RNA-seq dataset was analyzed to identify differentially expressed genes between normal and tumor tissue samples.
+
+2. Biological Question
+
+Which genes show significant differences in expression between normal and breast tumor tissue samples in the public RNA-seq dataset GSE227679?
+
+3. Dataset Description
+
+The dataset was obtained from the Gene Expression Omnibus (GEO) database under accession number "GSE227679".
+
+- Total samples: 44
+- Normal tissue samples: 22
+- Tumor tissue samples: 22
+- Study design: 22 matched patient pairs
+The gene count matrix contained 41,124 genes across 44 samples. The sample information was organized using a metadata file containing sample IDs, patient IDs and tissue types.
+
+4. Methods and Analysis
+
+The analysis was performed using R and the DESeq2 package.
+
+The main steps were:
+1. Loaded the gene count matrix and sample metadata.
+2. Checked sample IDs and organized the sample information.
+3. Created a DESeq2 dataset.
+4. Used the design formula "Patient_ID + Tissue_Type" to account for the matched patient pairs.
+5. Performed differential gene expression analysis.
+6. Compared tumor tissue with normal tissue.
+7. Applied multiple-testing correction using adjusted p-values.
+8. Annotated significant genes using the 'org.Hs.eg.db' database.
+9. Prepared tables of the top upregulated and downregulated genes.
+10. Generated volcano, MA, PCA and heatmap visualisations.
+Genes with an adjusted p-value (padj) below 0.1 were considered statistically significant in this analysis.
+
+5. Results
+
+DESeq2 identified "6,867 genes" with an adjusted p-value below 0.1.
+
+Among these significant genes:
+- 2,985 genes were upregulated in tumor tissue.
+- 3,882 genes were downregulated in tumor tissue.
+
+The analysis also identified 17,443 low-count genes.
+Gene annotation was performed to obtain gene symbols, gene names and Entrez IDs. Some Ensembl IDs could not be mapped to gene symbols.
+
+6. Top Differentially Expressed Genes
+
+Some of the top upregulated genes included:
+- MAGEA3
+- TBX10
+- UGT3A1
+- SOX14
+- ADAM18
+- VSTM2A
+
+Some of the top downregulated genes with available gene symbols included:
+- CSN2
+- STATH
+- CSN3
+- LALBA
+- P2RX2
+
+These genes were selected according to their log2 fold-change values from the significant gene results.
+Some genes had very large fold-change values. Such values can occur when gene expression is extremely low or absent in one group. Therefore, these results should be interpreted cautiously.
+
+7. Biological Interpretation
+
+The analysis showed differences in gene expression between normal and tumor breast tissue samples. Both upregulated and downregulated genes were identified.
+MAGEA3, TBX10 and SOX14 were among the genes with high positive log2 fold-change values. CSN2, CSN3, STATH and LALBA were among the genes with negative log2 fold-change values.
+These findings suggest that gene expression patterns differ between the two tissue groups. However, differential expression alone does not prove that a gene causes breast cancer. Further investigation and experimental validation would be needed to understand the biological roles of these genes.
+
+8. Limitations and Confounding Factors
+
+1. The analysis used a public dataset, so its quality depends on the original sequencing data and metadata.
+2. The study included 22 matched patient pairs, which may limit how widely the findings can be generalised.
+3. Some Ensembl gene IDs could not be mapped to gene symbols.
+4. Very large fold-change values may be influenced by low or zero expression in one group.
+5. Differences in tumor purity, tissue composition, patient characteristics and technical variation may affect gene expression.
+6. The results were not independently validated using an experimental method such as qPCR.
+
+The patient-matched design was included in the DESeq2 model, but other possible confounding factors may remain.
+
+9. Conclusion
+
+This project analysed the public breast cancer RNA-seq dataset GSE227679 using DESeq2. A total of 6,867 genes showed statistically significant differential expression at an adjusted p-value below 0.1. Both upregulated and downregulated genes were identified in tumor tissue compared with normal tissue.
+The analysis demonstrates how RNA-seq data and bioinformatics tools can be used to identify gene expression differences. These results provide a starting point for further investigation, but they should not be considered proof of gene function or disease causation.
+
+10. Tools and Software Used
+
+- R version 4.6.2
+- DESeq2
+- ggplot2
+- pheatmap
+- org.Hs.eg.db
+- AnnotationDbi
+- Gene Expression Omnibus (GEO)
+
