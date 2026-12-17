@@ -1,0 +1,413 @@
+
+# PROJECT: Breast Cancer RNA-seq Analysis
+# GEO Dataset: GSE227679
+# Analysis: Differential Gene Expression
+# Software: R and DESeq2
+# Design: Matched Normal and Tumor samples
+
+
+# STEP 1: Set project directory
+# ------------------------------------------------------------
+
+project <- "C:/Users/YAMINI/Desktop/Breast-Cancer-RNAseq-Analysis"
+
+
+# STEP 2: Load required libraries
+# ------------------------------------------------------------
+
+library(DESeq2)
+library(ggplot2)
+library(pheatmap)
+
+
+# STEP 3: Load count matrix and sample metadata
+# ------------------------------------------------------------
+
+counts_matrix <- read.csv(
+  file.path(project, "RESULTS", "gene_count_matrix.csv"),
+  row.names = 1,
+  check.names = FALSE
+)
+
+sample_info <- read.csv(
+  file.path(project, "data", "sample_metadata.csv"),
+  stringsAsFactors = FALSE
+)
+
+
+# STEP 4: Check the input data
+# ------------------------------------------------------------
+
+cat("Count matrix dimensions:\n")
+print(dim(counts_matrix))
+
+cat("Metadata dimensions:\n")
+print(dim(sample_info))
+
+cat("\nSamples by tissue type:\n")
+print(table(sample_info$Tissue_Type))
+
+cat("\nNumber of unique patients:\n")
+print(length(unique(sample_info$Patient_ID)))
+
+
+# Check that metadata contains the required columns
+
+required_columns <- c(
+  "GSM_ID",
+  "Patient_ID",
+  "Tissue_Type",
+  "File_Name"
+)
+
+if (!all(required_columns %in% colnames(sample_info))) {
+  stop("Required metadata columns are missing.")
+}
+
+
+# Match metadata rows to count matrix columns
+
+if (!all(colnames(counts_matrix) %in% sample_info$GSM_ID)) {
+  stop("Some count matrix sample IDs are missing from metadata.")
+}
+
+sample_info <- sample_info[
+  match(colnames(counts_matrix), sample_info$GSM_ID),
+]
+
+rownames(sample_info) <- sample_info$GSM_ID
+
+stopifnot(
+  identical(colnames(counts_matrix), rownames(sample_info))
+)
+
+
+# Check count values
+
+if (any(is.na(counts_matrix))) {
+  stop("Count matrix contains missing values.")
+}
+
+if (any(as.matrix(counts_matrix) < 0)) {
+  stop("Count matrix contains negative values.")
+}
+
+if (any(as.matrix(counts_matrix) != round(as.matrix(counts_matrix)))) {
+  stop("Count matrix contains non-integer values.")
+}
+
+
+# STEP 5: Prepare metadata and factors
+# ------------------------------------------------------------
+
+sample_info$Patient_ID <- factor(sample_info$Patient_ID)
+
+sample_info$Tissue_Type <- factor(
+  sample_info$Tissue_Type,
+  levels = c("Normal", "Tumor")
+)
+
+cat("\nFinal tissue type information:\n")
+print(table(sample_info$Tissue_Type))
+
+
+# STEP 6: Create DESeq2 dataset
+# ------------------------------------------------------------
+
+dds <- DESeqDataSetFromMatrix(
+  countData = round(as.matrix(counts_matrix)),
+  colData = sample_info,
+  design = ~ Patient_ID + Tissue_Type
+)
+
+cat("\nDESeq2 dataset dimensions:\n")
+print(dim(dds))
+
+
+# STEP 7: Run differential expression analysis
+# ------------------------------------------------------------
+
+dds <- DESeq(dds)
+
+cat("\nDESeq2 analysis completed successfully.\n")
+
+print(resultsNames(dds))
+
+
+# STEP 8: Extract Tumor versus Normal results
+# ------------------------------------------------------------
+
+res <- results(
+  dds,
+  contrast = c("Tissue_Type", "Tumor", "Normal"),
+  alpha = 0.1
+)
+
+cat("\nDifferential expression summary:\n")
+summary(res)
+
+
+# STEP 9: Save all differential expression results
+# ------------------------------------------------------------
+
+res_df <- as.data.frame(res)
+
+res_df$Gene_ID <- rownames(res_df)
+
+write.csv(
+  res_df,
+  file.path(project, "RESULTS", "DESeq2_all_results.csv"),
+  row.names = FALSE
+)
+
+
+# STEP 10: Identify significant genes
+# ------------------------------------------------------------
+
+significant_genes <- subset(
+  res_df,
+  !is.na(padj) & padj < 0.1
+)
+
+write.csv(
+  significant_genes,
+  file.path(project, "RESULTS", "DESeq2_significant_genes.csv"),
+  row.names = FALSE
+)
+
+cat("\nNumber of significant genes:\n")
+print(nrow(significant_genes))
+
+
+# Identify upregulated and downregulated genes
+
+upregulated_genes <- subset(
+  significant_genes,
+  log2FoldChange > 0
+)
+
+downregulated_genes <- subset(
+  significant_genes,
+  log2FoldChange < 0
+)
+
+cat("\nUpregulated genes:", nrow(upregulated_genes), "\n")
+cat("Downregulated genes:", nrow(downregulated_genes), "\n")
+
+
+# STEP 11: Prepare data for volcano plot
+# ------------------------------------------------------------
+
+res_df$Significance <- "Not Significant"
+
+res_df$Significance[
+  !is.na(res_df$padj) &
+  res_df$padj < 0.1 &
+  res_df$log2FoldChange > 0
+] <- "Upregulated"
+
+res_df$Significance[
+  !is.na(res_df$padj) &
+  res_df$padj < 0.1 &
+  res_df$log2FoldChange < 0
+] <- "Downregulated"
+
+res_df$negLog10Padj <- -log10(res_df$padj)
+
+
+# Remove missing and non-finite values for plotting
+
+volcano_data <- res_df[
+  !is.na(res_df$padj) &
+  is.finite(res_df$negLog10Padj) &
+  is.finite(res_df$log2FoldChange),
+]
+
+
+# STEP 12: Create and save volcano plot
+# ------------------------------------------------------------
+
+volcano_plot <- ggplot(
+  volcano_data,
+  aes(
+    x = log2FoldChange,
+    y = negLog10Padj,
+    color = Significance
+  )
+) +
+  geom_point(alpha = 0.6, size = 1) +
+  scale_color_manual(
+    values = c(
+      "Upregulated" = "red",
+      "Downregulated" = "blue",
+      "Not Significant" = "grey"
+    )
+  ) +
+  geom_hline(
+    yintercept = -log10(0.1),
+    linetype = "dashed"
+  ) +
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed"
+  ) +
+  labs(
+    title = "Volcano Plot: Breast Cancer RNA-seq",
+    x = "Log2 Fold Change (Tumor vs Normal)",
+    y = "-Log10 Adjusted P-value",
+    color = "Gene Expression"
+  ) +
+  theme_minimal()
+
+print(volcano_plot)
+
+ggsave(
+  filename = file.path(project, "RESULTS", "Volcano_Plot.png"),
+  plot = volcano_plot,
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+
+
+# STEP 13: Create and save MA plot
+# ------------------------------------------------------------
+
+png(
+  file.path(project, "RESULTS", "MA_Plot.png"),
+  width = 2400,
+  height = 1800,
+  res = 300
+)
+
+DESeq2::plotMA(
+  res,
+  main = "MA Plot: Breast Cancer RNA-seq",
+  ylim = c(-5, 5)
+)
+
+dev.off()
+
+
+# STEP 14: Variance stabilizing transformation
+# ------------------------------------------------------------
+
+vsd <- vst(
+  dds,
+  blind = FALSE
+)
+
+
+# STEP 15: Prepare PCA data
+# ------------------------------------------------------------
+
+pca_data <- plotPCA(
+  vsd,
+  intgroup = "Tissue_Type",
+  returnData = TRUE
+)
+
+percentVar <- round(
+  100 * attr(pca_data, "percentVar")
+)
+
+
+# STEP 16: Create and save PCA plot
+# ------------------------------------------------------------
+
+pca_plot <- ggplot(
+  pca_data,
+  aes(
+    x = PC1,
+    y = PC2,
+    color = Tissue_Type
+  )
+) +
+  geom_point(size = 3) +
+  labs(
+    title = "PCA Plot: Breast Cancer RNA-seq",
+    x = paste0("PC1: ", percentVar[1], "% variance"),
+    y = paste0("PC2: ", percentVar[2], "% variance")
+  ) +
+  theme_minimal()
+
+print(pca_plot)
+
+ggsave(
+  filename = file.path(project, "RESULTS", "PCA_Plot.png"),
+  plot = pca_plot,
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+
+
+# STEP 17: Select top 30 significant genes
+# ------------------------------------------------------------
+
+top_genes <- head(
+  significant_genes$Gene_ID[
+    order(significant_genes$padj)
+  ],
+  30
+)
+
+
+# STEP 18: Extract normalized counts
+# ------------------------------------------------------------
+
+normalized_counts <- DESeq2::counts(
+  dds,
+  normalized = TRUE
+)
+
+heatmap_data <- normalized_counts[
+  top_genes,
+  ,
+  drop = FALSE
+]
+
+heatmap_data <- log2(
+  heatmap_data + 1
+)
+
+
+# Prepare sample annotation
+
+annotation <- data.frame(
+  Tissue_Type = colData(dds)$Tissue_Type
+)
+
+rownames(annotation) <- colnames(heatmap_data)
+
+
+# STEP 19: Create and save heatmap
+# ------------------------------------------------------------
+
+heatmap_plot <- pheatmap(
+  heatmap_data,
+  scale = "row",
+  annotation_col = annotation,
+  show_rownames = FALSE,
+  main = "Top 30 Differentially Expressed Genes",
+  filename = file.path(project, "RESULTS", "Heatmap.png"),
+  width = 10,
+  height = 10
+)
+
+
+# STEP 20: Final analysis summary
+# ------------------------------------------------------------
+
+cat("\n====================================\n")
+cat("BREAST CANCER RNA-seq ANALYSIS DONE\n")
+cat("====================================\n")
+
+cat("Total samples:", ncol(counts_matrix), "\n")
+cat("Total genes:", nrow(counts_matrix), "\n")
+cat("Unique patients:", length(unique(sample_info$Patient_ID)), "\n")
+cat("Significant genes:", nrow(significant_genes), "\n")
+cat("Upregulated genes:", nrow(upregulated_genes), "\n")
+cat("Downregulated genes:", nrow(downregulated_genes), "\n")
+
+cat("\nAll result files saved in the RESULTS folder.\n")

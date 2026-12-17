@@ -1,0 +1,81 @@
+
+# BREAST CANCER RNA-seq
+# GENE ANNOTATION
+# Dataset: GSE227679
+
+# 1. Set project directory
+project <- "C:/Users/YAMINI/Desktop/Breast-Cancer-RNAseq-Analysis"
+
+# 2. Load required packages
+library(org.Hs.eg.db)
+library(AnnotationDbi)
+
+# 3. Load significant genes
+significant_genes <- read.csv(
+  file.path(project, "RESULTS", "DESeq2_significant_genes.csv"),
+  stringsAsFactors = FALSE
+)
+
+# 4. Remove version numbers from Ensembl IDs
+significant_genes$ENSEMBL_ID <- sub(
+  "\\..*$",
+  "",
+  significant_genes$Gene_ID
+)
+
+# 5. Prepare unique Ensembl IDs
+ens_ids <- unique(significant_genes$ENSEMBL_ID)
+
+# 6. Map Ensembl IDs to gene symbols
+symbol_map <- AnnotationDbi::mapIds(
+  org.Hs.eg.db,
+  keys = ens_ids,
+  column = "SYMBOL",
+  keytype = "ENSEMBL",
+  multiVals = "first"
+)
+
+# 7. Map Ensembl IDs to gene names
+name_map <- AnnotationDbi::mapIds(
+  org.Hs.eg.db,
+  keys = ens_ids,
+  column = "GENENAME",
+  keytype = "ENSEMBL",
+  multiVals = "first"
+)
+
+# 8. Map Ensembl IDs to Entrez IDs
+entrez_map <- AnnotationDbi::mapIds(
+  org.Hs.eg.db,
+  keys = ens_ids,
+  column = "ENTREZID",
+  keytype = "ENSEMBL",
+  multiVals = "first"
+)
+
+# 9. Add annotations to significant genes
+significant_genes$Gene_Symbol <- unname(
+  symbol_map[significant_genes$ENSEMBL_ID]
+)
+
+significant_genes$Gene_Name <- unname(
+  name_map[significant_genes$ENSEMBL_ID]
+)
+
+significant_genes$Entrez_ID <- unname(
+  entrez_map[significant_genes$ENSEMBL_ID]
+)
+
+# 10. Check results
+cat("Total significant genes:", nrow(significant_genes), "\n")
+cat("Genes with symbols:",
+    sum(!is.na(significant_genes$Gene_Symbol)), "\n")
+
+# 11. Save annotated gene table
+write.csv(
+  significant_genes,
+  file.path(project, "RESULTS", "Significant_Genes_Annotated.csv"),
+  row.names = FALSE
+)
+
+cat("Gene annotation completed successfully!\n")
